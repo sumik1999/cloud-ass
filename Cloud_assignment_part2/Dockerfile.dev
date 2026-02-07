@@ -1,0 +1,7 @@
+FROM oven/bun:alpine
+RUN mkdir -p /home/bun/app/node_modules && chown -R bun:bun /home/bun/app
+USER bun
+WORKDIR /home/bun/app
+COPY --chown=bun:bun ./package.json ./bun.lock ./
+RUN bun install --frozen-lockfile
+

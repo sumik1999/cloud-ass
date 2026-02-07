@@ -1,0 +1,29 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    volumes:
+      - /home/bun/app/node_modules
+      - .:/home/bun/app
+
+    ports:
+      - 3001:3001
+
+    command: bun run dev
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://postgres:password_123@db:5432/backend_db
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password_123
+      POSTGRES_DB: backend_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

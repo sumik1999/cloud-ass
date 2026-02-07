@@ -1,0 +1,19 @@
+{
+  "name": "ass_2",
+  "version": "1.0.50",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "bun run --watch src/index.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.1",
+    "elysia": "latest",
+    "pg": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.16.0",
+    "bun-types": "latest",
+    "drizzle-kit": "^0.31.8"
+  },
+  "module": "src/index.js"
+}

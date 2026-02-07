@@ -1,0 +1,168 @@
+# 1. Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloud-assignment
+
+---
+# 2. Secret for Database Credentials
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: cloud-assignment
+type: Opaque
+stringData:
+  # In production, use external secrets or sealed secrets
+  POSTGRES_USER: "admin"
+  POSTGRES_PASSWORD: "securepassword123"
+  POSTGRES_DB: "appdb"
+
+---
+# 3. Postgres Database Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-db
+  namespace: cloud-assignment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_DB
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi" # Limit memory to prevent OOM issues
+              cpu: "500m"
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "admin"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "admin"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+# 4. Postgres Service (Internal only)
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-db
+  namespace: cloud-assignment
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+  type: ClusterIP # Only accessible inside the cluster
+
+---
+# 5. Backend Web Application Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-app
+  namespace: cloud-assignment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: sumik1999/ell887:latest
+          command: ["bun", "run", "migrate"]
+          ports:
+            - containerPort: 3001 # Note: Ensure this matches your app's internal port
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_USER
+            - name: DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_DB
+            - name: DATABASE_URL
+              # Constructing the connection string dynamically
+              value: "postgres://$(DB_USER):$(DB_PASS)@postgres-db:5432/$(DB_NAME)"
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+          # Checks if the container is running
+          livenessProbe:
+            tcpSocket:
+              port: 3001
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          # Checks if the container is ready to receive traffic
+          readinessProbe:
+            tcpSocket:
+              port: 3001
+            initialDelaySeconds: 30
+            periodSeconds: 10
+
+---
+# 6. Backend Service (External Access)
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  namespace: cloud-assignment
+spec:
+  selector:
+    app: backend
+  type: NodePort # Suitable for Kind clusters
+  ports:
+    - port: 80 # Port exposed on the Service
+      targetPort: 3001 # Port the container listens on
+      nodePort: 30017 # Static port for easy access from localhost

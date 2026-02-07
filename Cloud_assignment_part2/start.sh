@@ -1,0 +1,1 @@
+bunx drizzle-kit migrate && bun src/index.ts
